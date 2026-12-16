@@ -364,6 +364,33 @@ func TestConfigValidation(t *testing.T) {
 			expectError: true,
 		},
 		{
+			name: "valid per-app owner",
+			config: Config{
+				Domain: DomainConfig{BaseDomain: "example.com"},
+				GitHub: GitHubConfig{Token: "${TOKEN}", Owner: "org"},
+				Apps:   map[string]AppConfig{"app": {Repo: "repo", Owner: "andreabettich", ComposeTemplate: tplPath}},
+			},
+			expectError: false,
+		},
+		{
+			name: "per-app owner with slash",
+			config: Config{
+				Domain: DomainConfig{BaseDomain: "example.com"},
+				GitHub: GitHubConfig{Token: "${TOKEN}", Owner: "org"},
+				Apps:   map[string]AppConfig{"app": {Repo: "repo", Owner: "evil/owner", ComposeTemplate: tplPath}},
+			},
+			expectError: true,
+		},
+		{
+			name: "per-app owner with leading hyphen",
+			config: Config{
+				Domain: DomainConfig{BaseDomain: "example.com"},
+				GitHub: GitHubConfig{Token: "${TOKEN}", Owner: "org"},
+				Apps:   map[string]AppConfig{"app": {Repo: "repo", Owner: "-owner", ComposeTemplate: tplPath}},
+			},
+			expectError: true,
+		},
+		{
 			name: "empty scripts pass validation",
 			config: Config{
 				Domain: DomainConfig{BaseDomain: "example.com"},
@@ -467,6 +494,94 @@ func TestBaseDomainForApp(t *testing.T) {
 				t.Errorf("BaseDomainForApp(%q) = %q, want %q", tt.app, got, tt.expected)
 			}
 		})
+	}
+}
+
+func TestOwnerForApp(t *testing.T) {
+	cfg := &Config{
+		GitHub: GitHubConfig{Owner: "hajime-ch"},
+		Apps: map[string]AppConfig{
+			"with-owner": {Repo: "r1", Owner: "andreabettich"},
+			"without":    {Repo: "r2"},
+		},
+	}
+
+	tests := []struct {
+		app      string
+		expected string
+	}{
+		{"with-owner", "andreabettich"},
+		{"without", "hajime-ch"},
+		{"nonexistent", "hajime-ch"},
+	}
+	for _, tt := range tests {
+		if got := cfg.OwnerForApp(tt.app); got != tt.expected {
+			t.Errorf("OwnerForApp(%q) = %q, want %q", tt.app, got, tt.expected)
+		}
+	}
+}
+
+func TestGitHubOwnerPattern(t *testing.T) {
+	valid := []string{"a", "hajime-ch", "andreabettich", "AndreaBettich", "a1-b2-c3", strings.Repeat("a", 39)}
+	invalid := []string{"", "-a", "a-", "a--b", "a_b", "a.b", "a/b", "a b", "a:b", "{{.X}}", strings.Repeat("a", 40)}
+	for _, v := range valid {
+		if !githubOwnerPattern.MatchString(v) {
+			t.Errorf("%q should be a valid owner", v)
+		}
+	}
+	for _, v := range invalid {
+		if githubOwnerPattern.MatchString(v) {
+			t.Errorf("%q should be an invalid owner", v)
+		}
+	}
+}
+
+func TestLoadAppOwner(t *testing.T) {
+	tmpDir := t.TempDir()
+	tplPath := filepath.Join(tmpDir, "compose.yml.tpl")
+	if err := os.WriteFile(tplPath, []byte("services: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(tmpDir, "config.yaml")
+	content := `
+server:
+  enable_auth: false
+domain:
+  base_domain: "example.com"
+github:
+  token: "${GITHUB_TOKEN}"
+  owner: "hajime-ch"
+apps:
+  schaluppe:
+    repo: "schaluppe"
+    owner: "andreabettich"
+    compose_template: "` + tplPath + `"
+  other:
+    repo: "other"
+    compose_template: "` + tplPath + `"
+`
+	if err := os.WriteFile(configPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_TOKEN", "test-token")
+
+	cfg, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if got := cfg.OwnerForApp("schaluppe"); got != "andreabettich" {
+		t.Errorf("schaluppe owner = %q, want andreabettich", got)
+	}
+	if got := cfg.OwnerForApp("other"); got != "hajime-ch" {
+		t.Errorf("other owner = %q, want hajime-ch", got)
+	}
+
+	bad := strings.Replace(content, `owner: "andreabettich"`, `owner: "andrea_bettich"`, 1)
+	if err := os.WriteFile(configPath, []byte(bad), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(configPath); err == nil || !strings.Contains(err.Error(), "owner") {
+		t.Errorf("Load() with invalid owner: err = %v, want owner validation error", err)
 	}
 }
 

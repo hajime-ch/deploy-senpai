@@ -100,6 +100,14 @@ apps:
     compose_template: "/etc/deployer/templates/static-site.yml.tpl"
     base_domain: "docs.example.com"
 
+  # Example: image published under a different GitHub user or org
+  # The image is pulled from ghcr.io/some-user/side-project:<tag> instead of
+  # ghcr.io/your-org/... . github.token must be able to read that owner's packages.
+  # side-project:
+  #   repo: "side-project"
+  #   owner: "some-user"         # optional; defaults to github.owner
+  #   compose_template: "/etc/deployer/templates/app.yml.tpl"
+
   # Example: Production deployment via tagged releases
   # All tag pushes (e.g. v1.2.3) deploy to a fixed "production" slot.
   # Trigger from CI: curl -X POST .../api/v1/deployments/my-app-prod/production \

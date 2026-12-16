@@ -295,23 +295,9 @@ func (d *Deployer) Deploy(ctx context.Context, appName, branch, imageTag string)
 		existingPasswords = make(map[string]string)
 	}
 
-	// Build full image reference
-	image := fmt.Sprintf("%s/%s/%s:%s", d.cfg.Docker.Registry, d.cfg.GitHub.Owner, appCfg.Image, imageTag)
-
 	// Render user template
-	templateData := TemplateData{
-		AppName:         appName,
-		Branch:          branch,
-		SanitizedBranch: sanitized,
-		ImageTag:        imageTag,
-		Image:           image,
-		Registry:        d.cfg.Docker.Registry,
-		Owner:           d.cfg.GitHub.Owner,
-		BaseDomain:      d.cfg.BaseDomainForApp(appName),
-		Subdomain:       subdomain,
-		Network:         d.cfg.Docker.Network,
-		Env:             appCfg.Env,
-	}
+	templateData := d.templateData(appName, &appCfg, branch, sanitized, subdomain, imageTag)
+	image := templateData.Image
 
 	composeFile := filepath.Join(deployDir, "docker-compose.yml")
 	passwords, err := d.templateRenderer.RenderTemplate(appCfg.ComposeTemplate, templateData, existingPasswords, composeFile)
@@ -325,7 +311,7 @@ func (d *Deployer) Deploy(ctx context.Context, appName, branch, imageTag string)
 	}
 
 	// Pull the image
-	if err := d.pullImage(ctx, &appCfg, imageTag); err != nil {
+	if err := d.pullImage(ctx, image); err != nil {
 		return markFailed(fmt.Errorf("pulling image: %w", err))
 	}
 
@@ -500,10 +486,32 @@ func (d *Deployer) loginToRegistry(ctx context.Context) error {
 	return nil
 }
 
-// pullImage pulls the container image
-func (d *Deployer) pullImage(ctx context.Context, app *config.AppConfig, tag string) error {
-	image := fmt.Sprintf("%s/%s/%s:%s", d.cfg.Docker.Registry, d.cfg.GitHub.Owner, app.Image, tag)
+// templateData builds the variables available to an app's compose template.
+func (d *Deployer) templateData(appName string, app *config.AppConfig, branch, sanitized, subdomain, imageTag string) TemplateData {
+	return TemplateData{
+		AppName:         appName,
+		Branch:          branch,
+		SanitizedBranch: sanitized,
+		ImageTag:        imageTag,
+		Image:           d.imageRef(appName, app, imageTag),
+		Registry:        d.cfg.Docker.Registry,
+		Owner:           d.cfg.OwnerForApp(appName),
+		BaseDomain:      d.cfg.BaseDomainForApp(appName),
+		Subdomain:       subdomain,
+		Network:         d.cfg.Docker.Network,
+		Env:             app.Env,
+	}
+}
 
+// imageRef builds the full image reference for an app:
+// <docker.registry>/<app owner or github.owner>/<app.image>:<tag>.
+// Deploy renders it into the compose file and pulls it, so both use this.
+func (d *Deployer) imageRef(appName string, app *config.AppConfig, tag string) string {
+	return fmt.Sprintf("%s/%s/%s:%s", d.cfg.Docker.Registry, d.cfg.OwnerForApp(appName), app.Image, tag)
+}
+
+// pullImage pulls the container image
+func (d *Deployer) pullImage(ctx context.Context, image string) error {
 	cmd := exec.CommandContext(ctx, "docker", "pull", image)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
