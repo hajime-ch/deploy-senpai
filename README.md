@@ -185,7 +185,7 @@ cleanup:
 | `server.api_keys` | list | — | Accepted API keys (when auth enabled) |
 | `domain.base_domain` | string | *required** | Base domain for deployment URLs |
 | `github.token` | string | *required* | GitHub PAT (needs `read:packages`) |
-| `github.owner` | string | *required* | GitHub org or username |
+| `github.owner` | string | *required* | GitHub org or username; registry login user and default image owner |
 | `docker.network` | string | `web` | Docker network for containers |
 | `docker.registry` | string | `ghcr.io` | Container registry |
 | `storage.data_dir` | string | `/var/lib/deployer` | Directory for deployment state |
@@ -209,6 +209,7 @@ apps:
   my-app:
     repo: "my-app"                                    # GitHub repo name (required)
     image: "my-app"                                   # Image name (defaults to repo)
+    owner: ""                                         # Registry owner for this app's image (optional, defaults to github.owner)
     compose_template: "./templates/app-with-db.yml.tpl"  # Path to template (required)
     init_files: "./init-files/my-app/"                # Directory of files to copy into deploy dir (optional)
     deploy_ref: ""                                    # Fixed deployment slot name (optional, see Production Deployments)
@@ -221,6 +222,7 @@ apps:
       post_deploy: "./scripts/my-app/post-deploy.sh"
 ```
 
+- **`owner`** (optional) — the registry namespace of this app's image. The deployer pulls `<docker.registry>/<owner>/<image>:<tag>`; without `owner` it uses `github.owner`. Set it when an app's image lives under a different user or org than the rest, e.g. `ghcr.io/someuser/my-app` while `github.owner` is your org. It must be a valid GitHub user or org name. There's still a single `docker login`, so `github.token` must be able to read that owner's packages too. Webhooks still match apps by repo name only, not by owner.
 - **`compose_template`** (required) — path to a Go template file that produces a `docker-compose.yml`. Must exist on disk at startup.
 - **`init_files`** (optional) — path to a directory. All files in it are copied into the deployment directory before `docker compose up`. Useful for SQL seed files, config files, etc. that your compose template mounts as volumes.
 
@@ -279,9 +281,9 @@ Templates are standard Go `text/template` files. The deployer renders them into 
 | `{{.Branch}}` | `feature/login` | Original branch name |
 | `{{.SanitizedBranch}}` | `feature-login` | DNS-safe branch name |
 | `{{.ImageTag}}` | `abc1234` | Short commit SHA (or branch name) |
-| `{{.Image}}` | `ghcr.io/org/my-app:abc1234` | Full image reference |
+| `{{.Image}}` | `ghcr.io/org/my-app:abc1234` | Full image reference: `<registry>/<owner>/<image>:<tag>` |
 | `{{.Registry}}` | `ghcr.io` | Container registry |
-| `{{.Owner}}` | `your-org` | GitHub owner |
+| `{{.Owner}}` | `your-org` | App's `owner`, or `github.owner` if unset |
 | `{{.BaseDomain}}` | `staging.example.com` | Base domain from config |
 | `{{.Subdomain}}` | `my-app-feature-login` | Computed subdomain |
 | `{{.Network}}` | `web` | Docker network from config |

@@ -60,6 +60,7 @@ type DefaultsConfig struct {
 type AppConfig struct {
 	Repo            string            `yaml:"repo"`
 	Image           string            `yaml:"image"`
+	Owner           string            `yaml:"owner"`
 	ComposeTemplate string            `yaml:"compose_template"`
 	InitFiles       string            `yaml:"init_files"`
 	DeployRef       string            `yaml:"deploy_ref"`
@@ -193,6 +194,19 @@ func (c *Config) BaseDomainForApp(appName string) string {
 	return c.Domain.BaseDomain
 }
 
+// OwnerForApp returns the per-app owner if set, otherwise github.owner.
+// It is the owner segment of the app's image reference.
+func (c *Config) OwnerForApp(appName string) string {
+	if app, ok := c.Apps[appName]; ok && app.Owner != "" {
+		return app.Owner
+	}
+	return c.GitHub.Owner
+}
+
+// githubOwnerPattern matches GitHub user and organization names: 1-39
+// alphanumerics or single hyphens, not starting or ending with a hyphen.
+var githubOwnerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$`)
+
 func (c *Config) validate() error {
 	// Global base_domain is only required when at least one app lacks its own.
 	needsGlobal := false
@@ -217,6 +231,10 @@ func (c *Config) validate() error {
 	for name, app := range c.Apps {
 		if app.Repo == "" {
 			return fmt.Errorf("app %s: repo is required", name)
+		}
+		// Only an explicit owner is checked; github.owner keeps its old rules.
+		if app.Owner != "" && !githubOwnerPattern.MatchString(app.Owner) {
+			return fmt.Errorf("app %s: owner %q is not a valid GitHub user or organization name", name, app.Owner)
 		}
 		if app.ComposeTemplate == "" {
 			return fmt.Errorf("app %s: compose_template is required", name)

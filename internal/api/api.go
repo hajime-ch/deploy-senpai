@@ -552,6 +552,7 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 	type appInfo struct {
 		Name            string `json:"name"`
 		Repo            string `json:"repo"`
+		Owner           string `json:"owner"`
 		ComposeTemplate string `json:"compose_template"`
 		BaseDomain      string `json:"base_domain"`
 	}
@@ -561,6 +562,7 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 		apps = append(apps, appInfo{
 			Name:            name,
 			Repo:            app.Repo,
+			Owner:           s.cfg.OwnerForApp(name),
 			ComposeTemplate: app.ComposeTemplate,
 			BaseDomain:      s.cfg.BaseDomainForApp(name),
 		})

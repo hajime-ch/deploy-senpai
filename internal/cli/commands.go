@@ -29,6 +29,7 @@ type Deployment struct {
 type AppInfo struct {
 	Name             string `json:"name"`
 	Repo             string `json:"repo"`
+	Owner            string `json:"owner"`
 	ComposeTemplate  string `json:"compose_template"`
 }
 
@@ -300,9 +301,9 @@ func NewAppsCmd() *cobra.Command {
 			}
 
 			t := NewTable()
-			t.Header("NAME", "REPO", "TEMPLATE")
+			t.Header("NAME", "REPO", "OWNER", "TEMPLATE")
 			for _, a := range apps {
-				t.Row(a.Name, a.Repo, a.ComposeTemplate)
+				t.Row(a.Name, a.Repo, a.Owner, a.ComposeTemplate)
 			}
 			t.Flush()
 			return nil
